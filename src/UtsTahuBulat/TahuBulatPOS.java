@@ -6,16 +6,13 @@ import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
-import javafx.scene.media.Media;
-import javafx.scene.media.MediaPlayer;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
-import javafx.stage.FileChooser;
 import javafx.stage.Stage;
-import javafx.util.Duration;
 
-import java.io.File;
+import MusicPlayer.MusicPlayerControl;
+
 import java.text.NumberFormat;
 import java.util.Locale;
 
@@ -36,11 +33,7 @@ public class TahuBulatPOS extends Application {
     private TextField customerNameField;
     private final NumberFormat currencyFormat = NumberFormat.getCurrencyInstance(new Locale("id", "ID"));
 
-    private MediaPlayer mediaPlayer;
-    private Label songLabel;
-    private Label timeLabel;
-    private Slider volumeSlider;
-    private Button playPauseBtn;
+    private MusicPlayerControl musicPlayer;
 
     @Override
     public void start(Stage stage) {
@@ -205,59 +198,7 @@ public class TahuBulatPOS extends Application {
         content.getChildren().addAll(orderForm, receiptBox);
 
         // ===== MUSIC PLAYER =====
-        HBox musicBar = new HBox(12);
-        musicBar.setPadding(new Insets(10, 30, 10, 30));
-        musicBar.setAlignment(Pos.CENTER_LEFT);
-        musicBar.setStyle("-fx-background-color: #2b2b2b; "
-                + "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.2), 6, 0, 0, -2);");
-
-        Label musicIcon = new Label("♪");
-        musicIcon.setFont(Font.font("Arial", FontWeight.BOLD, 18));
-        musicIcon.setTextFill(Color.web("#f7c548"));
-
-        Button openBtn = new Button("Buka MP3");
-        openBtn.setFont(Font.font("Arial", FontWeight.SEMI_BOLD, 11));
-        openBtn.setStyle("-fx-background-color: #444; -fx-text-fill: #ddd; "
-                + "-fx-background-radius: 6; -fx-cursor: hand;");
-        openBtn.setOnAction(e -> openMusicFile(stage));
-
-        playPauseBtn = new Button("▶");
-        playPauseBtn.setFont(Font.font("Arial", FontWeight.BOLD, 14));
-        playPauseBtn.setPrefWidth(36);
-        playPauseBtn.setStyle("-fx-background-color: #ff6b35; -fx-text-fill: white; "
-                + "-fx-background-radius: 6; -fx-cursor: hand;");
-        playPauseBtn.setOnAction(e -> togglePlayPause());
-        playPauseBtn.setDisable(true);
-
-        Button stopBtn = new Button("■");
-        stopBtn.setFont(Font.font("Arial", FontWeight.BOLD, 14));
-        stopBtn.setPrefWidth(36);
-        stopBtn.setStyle("-fx-background-color: #555; -fx-text-fill: #ddd; "
-                + "-fx-background-radius: 6; -fx-cursor: hand;");
-        stopBtn.setOnAction(e -> stopMusic());
-
-        songLabel = new Label("Tidak ada lagu");
-        songLabel.setFont(Font.font("Arial", FontWeight.NORMAL, 12));
-        songLabel.setTextFill(Color.web("#ccc"));
-        songLabel.setMaxWidth(200);
-
-        timeLabel = new Label("");
-        timeLabel.setFont(Font.font("Arial", FontWeight.NORMAL, 11));
-        timeLabel.setTextFill(Color.web("#888"));
-        timeLabel.setMinWidth(70);
-
-        Label volIcon = new Label("🔊");
-        volIcon.setFont(Font.font("Arial", FontWeight.NORMAL, 13));
-
-        volumeSlider = new Slider(0, 1, 0.5);
-        volumeSlider.setPrefWidth(100);
-        volumeSlider.setStyle("-fx-control-inner-background: #555;");
-
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-
-        musicBar.getChildren().addAll(musicIcon, openBtn, playPauseBtn, stopBtn,
-                songLabel, timeLabel, spacer, volIcon, volumeSlider);
+        musicPlayer = new MusicPlayerControl();
 
         // ===== FOOTER =====
         HBox footer = new HBox();
@@ -269,15 +210,11 @@ public class TahuBulatPOS extends Application {
         footerLabel.setTextFill(Color.web("#aaa"));
         footer.getChildren().add(footerLabel);
 
-        // Volume slider binding
-        volumeSlider.valueProperty().addListener((obs, o, n) -> {
-            if (mediaPlayer != null) mediaPlayer.setVolume(n.doubleValue());
-        });
-
-        root.getChildren().addAll(header, content, musicBar, footer);
+        root.getChildren().addAll(header, content, musicPlayer.getView(), footer);
 
         // Auto-play default music
-        loadDefaultMusic();
+        String defaultMusicPath = System.getProperty("user.dir") + "/src/UtsTahuBulat/01._Main_Theme.mp3";
+        musicPlayer.loadDefaultMusic(defaultMusicPath);
 
         Scene scene = new Scene(root, 750, 620);
         stage.setTitle("Tahu Bulat POS - Self Service");
@@ -359,82 +296,6 @@ public class TahuBulatPOS extends Application {
         alert.setHeaderText(null);
         alert.setContentText(message);
         alert.showAndWait();
-    }
-
-    private void openMusicFile(Stage stage) {
-        FileChooser fileChooser = new FileChooser();
-        fileChooser.setTitle("Pilih File MP3");
-        fileChooser.getExtensionFilters().add(
-                new FileChooser.ExtensionFilter("Audio Files", "*.mp3", "*.wav"));
-        File file = fileChooser.showOpenDialog(stage);
-        if (file != null) {
-            loadAndPlayMusic(file.toURI().toString(), file.getName());
-        }
-    }
-
-    private void loadDefaultMusic() {
-        // Load default MP3 from src/UtsTahuBulat/
-        String path = System.getProperty("user.dir") + "/src/UtsTahuBulat/01._Main_Theme.mp3";
-        File file = new File(path);
-        if (file.exists()) {
-            loadAndPlayMusic(file.toURI().toString(), file.getName());
-        }
-    }
-
-    private void loadAndPlayMusic(String uri, String name) {
-        if (mediaPlayer != null) {
-            mediaPlayer.stop();
-            mediaPlayer.dispose();
-        }
-        try {
-            Media media = new Media(uri);
-            mediaPlayer = new MediaPlayer(media);
-            mediaPlayer.setVolume(volumeSlider.getValue());
-            mediaPlayer.setCycleCount(MediaPlayer.INDEFINITE);
-
-            mediaPlayer.currentTimeProperty().addListener((obs, o, n) -> {
-                Duration total = mediaPlayer.getTotalDuration();
-                if (total != null && !total.isUnknown()) {
-                    timeLabel.setText(formatTime(n) + " / " + formatTime(total));
-                } else {
-                    timeLabel.setText(formatTime(n));
-                }
-            });
-
-            mediaPlayer.setOnError(() ->
-                    songLabel.setText("Error: " + mediaPlayer.getError().getMessage()));
-
-            songLabel.setText(name);
-            playPauseBtn.setDisable(false);
-            mediaPlayer.play();
-            playPauseBtn.setText("⏸");
-        } catch (Exception e) {
-            songLabel.setText("Gagal memuat: " + e.getMessage());
-        }
-    }
-
-    private void togglePlayPause() {
-        if (mediaPlayer == null) return;
-        if (mediaPlayer.getStatus() == MediaPlayer.Status.PLAYING) {
-            mediaPlayer.pause();
-            playPauseBtn.setText("▶");
-        } else {
-            mediaPlayer.play();
-            playPauseBtn.setText("⏸");
-        }
-    }
-
-    private void stopMusic() {
-        if (mediaPlayer == null) return;
-        mediaPlayer.stop();
-        playPauseBtn.setText("▶");
-        timeLabel.setText("");
-    }
-
-    private String formatTime(Duration d) {
-        int minutes = (int) d.toMinutes();
-        int seconds = (int) (d.toSeconds() % 60);
-        return String.format("%d:%02d", minutes, seconds);
     }
 
     public static void main(String[] args) {
