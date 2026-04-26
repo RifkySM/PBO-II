@@ -1,0 +1,11 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="TahuBulatPOS" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="UtsTahuBulat.TahuBulatPOS" />
+    <module name="PBO2" />
+    <option name="VM_PARAMETERS" value="--module-path lib/javafx-sdk-21.0.2/lib --add-modules javafx.controls,javafx.media --enable-native-access=javafx.graphics,javafx.media,ALL-UNNAMED" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>
