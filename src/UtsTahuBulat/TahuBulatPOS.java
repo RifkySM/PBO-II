@@ -11,6 +11,7 @@ import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
+import javafx.stage.Modality;
 import javafx.stage.Stage;
 
 import MusicPlayer.MusicPlayerControl;
@@ -333,38 +334,128 @@ public class TahuBulatPOS extends Application {
             return;
         }
 
-        DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-        DateTimeFormatter timeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss");
-        String dateStr = selectedDate.format(dateFormatter);
-        String timeStr = LocalDateTime.now().format(timeFormatter);
+        showQrisDialog(name, selectedDate, total, items.toString());
+    }
 
-        String receipt = String.format(
-                "================================%n"
-                        + "      TAHU BULAT POS%n"
-                        + "   Self Service Cashier%n"
-                        + "================================%n"
-                        + "Tanggal : %s%n"
-                        + "Waktu   : %s%n"
-                        + "Pelanggan: %s%n"
-                        + "--------------------------------%n"
-                        + "%s"
-                        + "--------------------------------%n"
-                        + "TOTAL: %s%n"
-                        + "================================%n"
-                        + "  Terima kasih, %s!%n"
-                        + "    Selamat menikmati!%n"
-                        + "================================%n",
-                dateStr, timeStr, name, items, currencyFormat.format(total), name
-        );
+    private void showQrisDialog(String name, LocalDate selectedDate, int total, String items) {
+        Stage qrisStage = new Stage();
+        qrisStage.initModality(Modality.APPLICATION_MODAL);
+        qrisStage.setTitle("Pembayaran QRIS");
+        qrisStage.setResizable(false);
 
-        receiptArea.setText(receipt);
-        updateDateTime();
+        VBox layout = new VBox(15);
+        layout.setPadding(new Insets(25));
+        layout.setAlignment(Pos.CENTER);
+        layout.setStyle("-fx-background-color: white;");
 
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle("Pembayaran Berhasil");
-        alert.setHeaderText(null);
-        alert.setContentText("Pembayaran " + currencyFormat.format(total) + " berhasil!\nTerima kasih, " + name + "!");
-        alert.showAndWait();
+        // QRIS Header
+        Label qrisTitle = new Label("QRIS PAYMENT");
+        qrisTitle.setFont(Font.font("Arial", FontWeight.EXTRA_BOLD, 20));
+        qrisTitle.setTextFill(Color.web("#1a56db"));
+
+        Label merchantLabel = new Label("Tahu Bulat POS");
+        merchantLabel.setFont(Font.font("Arial", FontWeight.SEMI_BOLD, 14));
+        merchantLabel.setTextFill(Color.web("#555"));
+
+        // Total amount
+        Label amountLabel = new Label(currencyFormat.format(total));
+        amountLabel.setFont(Font.font("Arial", FontWeight.EXTRA_BOLD, 24));
+        amountLabel.setTextFill(Color.web("#ff6b35"));
+
+        // QR Code from qrserver API
+        String qrData = "QRIS-TAHU_BULAT_POS-" + name.replace(" ", "_") + "-" + currencyFormat.format(total);
+        Image qrImg = new Image("https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=" + qrData, 200, 200, true, true, true);
+        ImageView qrView = new ImageView(qrImg);
+        qrView.setFitWidth(200);
+        qrView.setFitHeight(200);
+        qrView.setStyle("-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.1), 5, 0, 0, 2);");
+
+        StackPane qrPane = new StackPane(qrView);
+        qrPane.setPadding(new Insets(10));
+        qrPane.setStyle("-fx-border-color: #ddd; -fx-border-width: 2; -fx-border-radius: 10; -fx-background-radius: 10; -fx-background-color: #f9f9f9;");
+
+        Label scanLabel = new Label("Scan QR code dengan aplikasi e-wallet");
+        scanLabel.setFont(Font.font("Arial", FontWeight.NORMAL, 12));
+        scanLabel.setTextFill(Color.web("#888"));
+
+        // Payment status
+        Label statusLabel = new Label("Menunggu pembayaran...");
+        statusLabel.setFont(Font.font("Arial", FontWeight.SEMI_BOLD, 14));
+        statusLabel.setTextFill(Color.web("#e67e22"));
+
+        // Buttons
+        HBox btnRow = new HBox(12);
+        btnRow.setAlignment(Pos.CENTER);
+
+        Button refreshBtn = new Button("Cek Status Pembayaran");
+        refreshBtn.setFont(Font.font("Arial", FontWeight.BOLD, 13));
+        refreshBtn.setPrefWidth(200);
+        refreshBtn.setPrefHeight(38);
+        refreshBtn.setStyle("-fx-background-color: #1a56db; -fx-text-fill: white; "
+                + "-fx-background-radius: 10; -fx-cursor: hand;");
+
+        Button cancelBtn = new Button("Batal");
+        cancelBtn.setFont(Font.font("Arial", FontWeight.BOLD, 13));
+        cancelBtn.setPrefWidth(100);
+        cancelBtn.setPrefHeight(38);
+        cancelBtn.setStyle("-fx-background-color: #e0e0e0; -fx-text-fill: #555; "
+                + "-fx-background-radius: 10; -fx-cursor: hand;");
+        cancelBtn.setOnAction(e -> qrisStage.close());
+
+        refreshBtn.setOnAction(e -> {
+            statusLabel.setText("Pembayaran BERHASIL!");
+            statusLabel.setTextFill(Color.web("#27ae60"));
+            refreshBtn.setDisable(true);
+            refreshBtn.setText("Sudah Dibayar");
+            refreshBtn.setStyle("-fx-background-color: #27ae60; -fx-text-fill: white; "
+                    + "-fx-background-radius: 10;");
+            cancelBtn.setText("Tutup");
+
+            // Generate receipt
+            DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+            DateTimeFormatter timeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss");
+            String dateStr = selectedDate.format(dateFormatter);
+            String timeStr = LocalDateTime.now().format(timeFormatter);
+
+            String receipt = String.format(
+                    "================================%n"
+                            + "      TAHU BULAT POS%n"
+                            + "   Self Service Cashier%n"
+                            + "================================%n"
+                            + "Tanggal : %s%n"
+                            + "Waktu   : %s%n"
+                            + "Pelanggan: %s%n"
+                            + "Metode  : QRIS%n"
+                            + "--------------------------------%n"
+                            + "%s"
+                            + "--------------------------------%n"
+                            + "TOTAL: %s%n"
+                            + "Status: LUNAS%n"
+                            + "================================%n"
+                            + "  Terima kasih, %s!%n"
+                            + "    Selamat menikmati!%n"
+                            + "================================%n",
+                    dateStr, timeStr, name, items, currencyFormat.format(total), name
+            );
+
+            receiptArea.setText(receipt);
+            updateDateTime();
+        });
+
+        btnRow.getChildren().addAll(refreshBtn, cancelBtn);
+
+        Separator sep = new Separator();
+
+        // Supported e-wallets label
+        Label walletLabel = new Label("GoPay | OVO | DANA | ShopeePay | LinkAja");
+        walletLabel.setFont(Font.font("Arial", FontWeight.NORMAL, 11));
+        walletLabel.setTextFill(Color.web("#aaa"));
+
+        layout.getChildren().addAll(qrisTitle, merchantLabel, amountLabel, qrPane, scanLabel, statusLabel, btnRow, sep, walletLabel);
+
+        Scene scene = new Scene(layout, 380, 550);
+        qrisStage.setScene(scene);
+        qrisStage.show();
     }
 
     private void resetForm() {
