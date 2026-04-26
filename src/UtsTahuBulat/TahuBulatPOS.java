@@ -5,6 +5,8 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
@@ -14,6 +16,9 @@ import javafx.stage.Stage;
 import MusicPlayer.MusicPlayerControl;
 
 import java.text.NumberFormat;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 public class TahuBulatPOS extends Application {
@@ -26,11 +31,16 @@ public class TahuBulatPOS extends Application {
     private static final int[] MENU_PRICES = {
             1000, 1500, 2000, 1500, 2000
     };
+    private static final String ICON_IMAGE = "icon.png";
+    private static final int[] MENU_PICSUM_IDS = {312, 326, 329, 315, 317};
 
     private final Spinner<Integer>[] qtySpinners = new Spinner[MENU_NAMES.length];
+    private final HBox[] menuRows = new HBox[MENU_NAMES.length];
     private Label totalLabel;
     private TextArea receiptArea;
     private TextField customerNameField;
+    private DatePicker transactionDatePicker;
+    private Label dateTimeLabel;
     private final NumberFormat currencyFormat = NumberFormat.getCurrencyInstance(new Locale("id", "ID"));
 
     private MusicPlayerControl musicPlayer;
@@ -43,10 +53,14 @@ public class TahuBulatPOS extends Application {
 
         // ===== HEADER =====
         VBox header = new VBox(4);
-        header.setPadding(new Insets(20, 30, 20, 30));
+        header.setPadding(new Insets(15, 30, 15, 30));
         header.setAlignment(Pos.CENTER);
         header.setStyle("-fx-background-color: linear-gradient(to right, #ff6b35, #f7c548); "
                 + "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.15), 10, 0, 0, 3);");
+
+        // Logo icon
+        Image iconImg = new Image(getClass().getResourceAsStream(ICON_IMAGE), 60, 60, true, true);
+        ImageView iconView = new ImageView(iconImg);
 
         Label titleLabel = new Label("TAHU BULAT");
         titleLabel.setFont(Font.font("Arial", FontWeight.EXTRA_BOLD, 32));
@@ -56,7 +70,13 @@ public class TahuBulatPOS extends Application {
         subtitleLabel.setFont(Font.font("Arial", FontWeight.NORMAL, 14));
         subtitleLabel.setTextFill(Color.web("#fff8e7"));
 
-        header.getChildren().addAll(titleLabel, subtitleLabel);
+        // Date & time display in header
+        dateTimeLabel = new Label();
+        dateTimeLabel.setFont(Font.font("Arial", FontWeight.SEMI_BOLD, 12));
+        dateTimeLabel.setTextFill(Color.web("#fff8e7"));
+        updateDateTime();
+
+        header.getChildren().addAll(iconView, titleLabel, subtitleLabel, dateTimeLabel);
 
         // ===== MAIN CONTENT =====
         HBox content = new HBox(20);
@@ -64,7 +84,7 @@ public class TahuBulatPOS extends Application {
         VBox.setVgrow(content, Priority.ALWAYS);
 
         // --- Left: Order Form ---
-        VBox orderForm = new VBox(16);
+        VBox orderForm = new VBox(12);
         orderForm.setPadding(new Insets(20));
         orderForm.setStyle("-fx-background-color: white; -fx-background-radius: 12; "
                 + "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.08), 8, 0, 0, 2);");
@@ -74,7 +94,7 @@ public class TahuBulatPOS extends Application {
         orderTitle.setFont(Font.font("Arial", FontWeight.BOLD, 18));
         orderTitle.setTextFill(Color.web("#333"));
 
-        // Customer name
+        // Customer name row
         HBox nameRow = new HBox(10);
         nameRow.setAlignment(Pos.CENTER_LEFT);
         Label nameLabel = new Label("Nama:");
@@ -87,15 +107,43 @@ public class TahuBulatPOS extends Application {
         HBox.setHgrow(customerNameField, Priority.ALWAYS);
         nameRow.getChildren().addAll(nameLabel, customerNameField);
 
+        // Calendar / DatePicker row
+        HBox dateRow = new HBox(10);
+        dateRow.setAlignment(Pos.CENTER_LEFT);
+        Label dateLabel = new Label("Tanggal:");
+        dateLabel.setFont(Font.font("Arial", FontWeight.SEMI_BOLD, 13));
+        dateLabel.setMinWidth(60);
+        transactionDatePicker = new DatePicker(LocalDate.now());
+        transactionDatePicker.setStyle("-fx-background-radius: 8;");
+        transactionDatePicker.setPrefWidth(200);
+        HBox.setHgrow(transactionDatePicker, Priority.ALWAYS);
+        dateRow.getChildren().addAll(dateLabel, transactionDatePicker);
+
+        // Search field
+        HBox searchRow = new HBox(10);
+        searchRow.setAlignment(Pos.CENTER_LEFT);
+        Label searchLabel = new Label("Cari:");
+        searchLabel.setFont(Font.font("Arial", FontWeight.SEMI_BOLD, 13));
+        searchLabel.setMinWidth(60);
+        TextField searchField = new TextField();
+        searchField.setPromptText("Cari menu...");
+        searchField.setStyle("-fx-background-radius: 8; -fx-border-radius: 8; "
+                + "-fx-border-color: #ddd; -fx-padding: 8;");
+        HBox.setHgrow(searchField, Priority.ALWAYS);
+        searchField.textProperty().addListener((obs, oldVal, newVal) -> filterMenu(newVal));
+        searchRow.getChildren().addAll(searchLabel, searchField);
+
         Separator sep = new Separator();
 
         // Menu grid header
         HBox menuHeader = new HBox();
         menuHeader.setAlignment(Pos.CENTER_LEFT);
+        Label hImg = new Label("");
+        hImg.setMinWidth(50);
         Label hItem = new Label("Menu");
         hItem.setFont(Font.font("Arial", FontWeight.SEMI_BOLD, 13));
         hItem.setTextFill(Color.web("#888"));
-        hItem.setMinWidth(180);
+        hItem.setMinWidth(160);
         Label hPrice = new Label("Harga");
         hPrice.setFont(Font.font("Arial", FontWeight.SEMI_BOLD, 13));
         hPrice.setTextFill(Color.web("#888"));
@@ -103,23 +151,32 @@ public class TahuBulatPOS extends Application {
         Label hQty = new Label("Jumlah");
         hQty.setFont(Font.font("Arial", FontWeight.SEMI_BOLD, 13));
         hQty.setTextFill(Color.web("#888"));
-        menuHeader.getChildren().addAll(hItem, hPrice, hQty);
+        menuHeader.getChildren().addAll(hImg, hItem, hPrice, hQty);
 
-        orderForm.getChildren().addAll(orderTitle, nameRow, sep, menuHeader);
+        orderForm.getChildren().addAll(orderTitle, nameRow, dateRow, searchRow, sep, menuHeader);
 
         // Menu rows
         for (int i = 0; i < MENU_NAMES.length; i++) {
             HBox row = new HBox(10);
             row.setAlignment(Pos.CENTER_LEFT);
-            row.setPadding(new Insets(6, 0, 6, 0));
+            row.setPadding(new Insets(6, 4, 6, 4));
 
             if (i % 2 == 0) {
                 row.setStyle("-fx-background-color: #fafafa; -fx-background-radius: 6;");
             }
 
+            // Menu image from Lorem Picsum placeholder
+            Image menuImg = new Image("https://picsum.photos/id/" + MENU_PICSUM_IDS[i] + "/36/36", 36, 36, true, true, true);
+            ImageView imgView = new ImageView(menuImg);
+            imgView.setFitWidth(36);
+            imgView.setFitHeight(36);
+            StackPane imgPane = new StackPane(imgView);
+            imgPane.setMinWidth(40);
+            imgPane.setPrefWidth(40);
+
             Label itemName = new Label(MENU_NAMES[i]);
             itemName.setFont(Font.font("Arial", FontWeight.NORMAL, 14));
-            itemName.setMinWidth(180);
+            itemName.setMinWidth(160);
 
             Label itemPrice = new Label(currencyFormat.format(MENU_PRICES[i]));
             itemPrice.setFont(Font.font("Arial", FontWeight.NORMAL, 14));
@@ -133,7 +190,8 @@ public class TahuBulatPOS extends Application {
             spinner.valueProperty().addListener((obs, o, n) -> updateTotal());
             qtySpinners[i] = spinner;
 
-            row.getChildren().addAll(itemName, itemPrice, spinner);
+            row.getChildren().addAll(imgPane, itemName, itemPrice, spinner);
+            menuRows[i] = row;
             orderForm.getChildren().add(row);
         }
 
@@ -176,7 +234,7 @@ public class TahuBulatPOS extends Application {
         // --- Right: Receipt ---
         VBox receiptBox = new VBox(10);
         receiptBox.setPadding(new Insets(20));
-        receiptBox.setPrefWidth(280);
+        receiptBox.setPrefWidth(300);
         receiptBox.setStyle("-fx-background-color: white; -fx-background-radius: 12; "
                 + "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.08), 8, 0, 0, 2);");
 
@@ -216,12 +274,26 @@ public class TahuBulatPOS extends Application {
         String defaultMusicPath = System.getProperty("user.dir") + "/src/UtsTahuBulat/01._Main_Theme.mp3";
         musicPlayer.loadDefaultMusic(defaultMusicPath);
 
-        Scene scene = new Scene(root, 750, 620);
+        Scene scene = new Scene(root, 820, 700);
         stage.setTitle("Tahu Bulat POS - Self Service");
         stage.setScene(scene);
-        stage.setMinWidth(650);
-        stage.setMinHeight(550);
+        stage.setMinWidth(700);
+        stage.setMinHeight(600);
         stage.show();
+    }
+
+    private void filterMenu(String keyword) {
+        String lower = keyword.toLowerCase();
+        for (int i = 0; i < MENU_NAMES.length; i++) {
+            boolean match = MENU_NAMES[i].toLowerCase().contains(lower);
+            menuRows[i].setVisible(match);
+            menuRows[i].setManaged(match);
+        }
+    }
+
+    private void updateDateTime() {
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy - HH:mm", new Locale("id", "ID"));
+        dateTimeLabel.setText(LocalDateTime.now().format(formatter));
     }
 
     private void updateTotal() {
@@ -236,6 +308,12 @@ public class TahuBulatPOS extends Application {
         String name = customerNameField.getText().trim();
         if (name.isEmpty()) {
             showAlert("Masukkan nama pelanggan!");
+            return;
+        }
+
+        LocalDate selectedDate = transactionDatePicker.getValue();
+        if (selectedDate == null) {
+            showAlert("Pilih tanggal transaksi!");
             return;
         }
 
@@ -255,11 +333,18 @@ public class TahuBulatPOS extends Application {
             return;
         }
 
+        DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        DateTimeFormatter timeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss");
+        String dateStr = selectedDate.format(dateFormatter);
+        String timeStr = LocalDateTime.now().format(timeFormatter);
+
         String receipt = String.format(
                 "================================%n"
                         + "      TAHU BULAT POS%n"
                         + "   Self Service Cashier%n"
                         + "================================%n"
+                        + "Tanggal : %s%n"
+                        + "Waktu   : %s%n"
                         + "Pelanggan: %s%n"
                         + "--------------------------------%n"
                         + "%s"
@@ -269,12 +354,13 @@ public class TahuBulatPOS extends Application {
                         + "  Terima kasih, %s!%n"
                         + "    Selamat menikmati!%n"
                         + "================================%n",
-                name, items, currencyFormat.format(total), name
+                dateStr, timeStr, name, items, currencyFormat.format(total), name
         );
 
         receiptArea.setText(receipt);
+        updateDateTime();
 
-        Alert alert = new Alert(Alert.AlertType.INFORMATION );
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
         alert.setTitle("Pembayaran Berhasil");
         alert.setHeaderText(null);
         alert.setContentText("Pembayaran " + currencyFormat.format(total) + " berhasil!\nTerima kasih, " + name + "!");
@@ -283,11 +369,13 @@ public class TahuBulatPOS extends Application {
 
     private void resetForm() {
         customerNameField.clear();
+        transactionDatePicker.setValue(LocalDate.now());
         for (Spinner<Integer> spinner : qtySpinners) {
             spinner.getValueFactory().setValue(0);
         }
         totalLabel.setText("Rp0");
         receiptArea.setText("Belum ada transaksi.");
+        updateDateTime();
     }
 
     private void showAlert(String message) {
